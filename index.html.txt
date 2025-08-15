@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Revision Tracker</title>
+<link rel="manifest" href="manifest.webmanifest">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  body { font-family: Arial, sans-serif; margin:20px; background:#f0f4f8; }
+  h1,h2 { text-align:center; }
+  .subject-btn { display:inline-block; margin:5px; padding:10px; border-radius:12px; cursor:pointer; color:white; font-weight:bold; text-align:center; width:120px; }
+  .timer { text-align:center; font-size:2em; margin:20px; }
+  button { padding:10px 20px; margin:10px; font-size:1em; cursor:pointer; border-radius:8px; }
+  canvas { background:white; border-radius:12px; margin:20px auto; display:block; padding:10px; }
+  table { width:100%; border-collapse:collapse; margin-top:20px; background:white; border-radius:12px; overflow:hidden; }
+  th, td { padding:10px; text-align:center; border-bottom:1px solid #ddd; }
+  th { background:#ccc; }
+</style>
+</head>
+<body>
+
+<h1>Revision Tracker</h1>
+
+<h2>Select Subject</h2>
+<div id="subjects"></div>
+
+<div class="timer">
+  <span id="timeDisplay">00:00</span>
+</div>
+<div style="text-align:center;">
+  <button id="startBtn">Start</button>
+  <button id="stopBtn">Stop</button>
+</div>
+
+<h2>Weekly Revision</h2>
+<canvas id="weeklyChart" width="400" height="200"></canvas>
+
+<h2>Monthly Revision</h2>
+<canvas id="monthlyChart" width="400" height="200"></canvas>
+
+<h2>Daily Log</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Date</th>
+      <th>Subject</th>
+      <th>Minutes</th>
+    </tr>
+  </thead>
+  <tbody id="dailyLogBody">
+    <!-- Entries appear here -->
+  </tbody>
+</table>
+
+<script>
+// --- Subjects ---
+const subjects = [
+  {name:"Sociology", color:"#f97316", icon:"icons/sociology.svg"},
+  {name:"Sociology Homework", color:"#fb923c", icon:"icons/sociology-homework.svg"},
+  {name:"Biology", color:"#16a34a", icon:"icons/biology.svg"},
+  {name:"Biology Homework", color:"#22c55e", icon:"icons/biology-homework.svg"},
+  {name:"Biology Tutor", color:"#4ade80", icon:"icons/biology-tutor.svg"},
+  {name:"Physical Education", color:"#facc15", icon:"icons/pe.svg"},
+  {name:"PE Homework", color:"#fde68a", icon:"icons/pe-homework.svg"},
+  {name:"PE Tutor", color:"#fbbf24", icon:"icons/pe-tutor.svg"}
+];
+
+let selectedSubject = null;
+let timer = null;
+let seconds = 0;
+
+// --- Render subject buttons ---
+const subjectsDiv = document.getElementById("subjects");
+subjects.forEach(sub => {
+  const btn = document.createElement("div");
+  btn.className="subject-btn";
+  btn.style.background=sub.color;
+  btn.innerHTML=`<img src="${sub.icon}" alt="${sub.name}" width="40" style="display:block;margin:0 auto 5px;">${sub.name}`;
+  btn.onclick=()=>{ selectedSubject=sub.name; alert(`Selected: ${sub.name}`); };
+  subjectsDiv.appendChild(btn);
+});
+
+// --- Timer ---
+const timeDisplay = document.getElementById("timeDisplay");
+const startBtn = document.getElementById("startBtn");
+const stopBtn = document.getElementById("stopBtn");
+
+startBtn.onclick = () => {
+  if(!selectedSubject){ alert("Please select a subject first."); return; }
+  if(timer) return;
+  timer = setInterval(()=>{
+    seconds++;
+    let m = String(Math.floor(seconds/60)).padStart(2,'0');
+    let s = String(seconds%60).padStart(2,'0');
+    timeDisplay.textContent = `${m}:${s}`;
+  },1000);
+};
+
+stopBtn.onclick = () => {
+  if(!timer) return;
+  clearInterval(timer);
+  timer=null;
+
+  const minutesSpent = Math.floor(seconds/60);
+  if(minutesSpent>0){
+    const today = new Date().toLocaleDateString();
+
+    // Update session totals
+    let sessionData = JSON.parse(localStorage.getItem("sessionData")) || {};
+    sessionData[selectedSubject] = (sessionData[selectedSubject] || 0) + minutesSpent;
+    localStorage.setItem("sessionData", JSON.stringify(sessionData));
+
+    // Update daily log
+    let dailyLog = JSON.parse(localStorage.getItem("dailyLog")) || [];
+    dailyLog.push({ date: today, subject: selectedSubject, minutes: minutesSpent });
+    localStorage.setItem("dailyLog", JSON.stringify(dailyLog));
+
+    generateCharts();
+    renderDailyLog();
+  }
+  seconds=0;
+  timeDisplay.textContent="00:00";
+};
+
+// --- Charts ---
+function generateCharts(){
+  const sessionData = JSON.parse(localStorage.getItem("sessionData")) || {};
+  const subs = Object.keys(sessionData);
+  const times = Object.values(sessionData);
+
+  const colors = {};
+  subjects.forEach(sub => colors[sub.name]=sub.color);
+  const bgColors = subs.map(s=>colors[s]||"#888");
+
+  // Weekly chart
+  const ctxWeek = document.getElementById("weeklyChart").getContext("2d");
+  if(window.weekChart) window.weekChart.destroy();
+  window.weekChart = new Chart(ctxWeek,{
+    type:'bar',
+    data:{
+      labels: subs,
+      datasets:[{ label:'Minutes this week', data: times, backgroundColor:bgColors }]
+    },
+    options:{ responsive:true, plugins:{legend:{display:false}} }
+  });
+
+  // Monthly chart (same data demo)
+  const ctxMonth = document.getElementById("monthlyChart").getContext("2d");
+  if(window.monthChart) window.monthChart.destroy();
+  window.monthChart = new Chart(ctxMonth,{
+    type:'bar',
+    data:{
+      labels: subs,
+      datasets:[{ label:'Minutes this month', data: times, backgroundColor:bgColors }]
+    },
+    options:{ responsive:true, plugins:{legend:{display:false}} }
+  });
+}
+
+// --- Daily Log ---
+function renderDailyLog(){
+  const dailyLogBody = document.getElementById("dailyLogBody");
+  dailyLogBody.innerHTML = "";
+  const dailyLog = JSON.parse(localStorage.getItem("dailyLog")) || [];
+  dailyLog.forEach(entry => {
+    const row = document.createElement("tr");
+    row.innerHTML = `<td>${entry.date}</td><td>${entry.subject}</td><td>${entry.minutes}</td>`;
+    dailyLogBody.appendChild(row);
+  });
+}
+
+// Initialize charts and log on load
+generateCharts();
+renderDailyLog();
+</script>
+
+</body>
+</html>

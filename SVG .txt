@@ -1,0 +1,9 @@
+app-icon.svg
+sociology.svg
+sociology-homework.svg
+biology.svg
+biology-homework.svg
+biology-tutor.svg
+pe.svg
+pe-homework.svg
+pe-tutor.svg
